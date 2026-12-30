@@ -1,0 +1,72 @@
+name: Update profile cards
+
+on:
+  schedule:
+    - cron: "23 3 * * 1" # Every Monday
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/profile-cards.yml
+
+permissions: {}
+
+concurrency: profile-cards-${{ github.ref }}
+
+jobs:
+  # Runs third-party code, so it only gets a read-only token.
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Trophies
+        uses: ryo-ma/github-profile-trophy@43736b50a82fca73c8df1c81abb40aa03519975c
+        with:
+          username: ${{ github.repository_owner }}
+          output_path: profile/trophy.svg
+          theme: onedark
+          token: ${{ github.token }}
+
+      - name: Stats
+        uses: stats-organization/github-readme-stats-action@e867442cca6115477f84d4b8c37dc6f340df6dbe # v2.1.1
+        with:
+          card: stats
+          options: username=${{ github.repository_owner }}&theme=blueberry&show_icons=true&hide_border=true&line_height=20
+          path: profile/stats.svg
+          token: ${{ github.token }}
+          fail_on_error: "true"
+
+      - name: Top languages
+        uses: stats-organization/github-readme-stats-action@e867442cca6115477f84d4b8c37dc6f340df6dbe # v2.1.1
+        with:
+          card: top-langs
+          options: username=${{ github.repository_owner }}&layout=compact&theme=blueberry&hide_border=true
+          path: profile/top-langs.svg
+          token: ${{ github.token }}
+          fail_on_error: "true"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cards
+          path: profile/*.svg
+          if-no-files-found: error
+
+  commit:
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: cards
+          path: profile
+      - name: Commit changed cards
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add profile/*.svg
+          git diff --cached --quiet || { git commit -m "Update profile cards" && git push; }
